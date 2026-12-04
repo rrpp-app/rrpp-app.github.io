@@ -291,6 +291,8 @@ nav.tabs svg { width: 22px; height: 22px; }
 .tile .v.g { color: var(--paid); } .tile .v.a { color: var(--pend); } .tile .v.p { color: var(--accent-text); }
 .tile.wide { grid-column: 1 / -1; }
 .stats3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); background: var(--surface); border-radius: var(--r-lg); margin-top: 12px; }
+.stats3.c4 { grid-template-columns: repeat(4, minmax(0,1fr)); }
+.stats3.c4 > div { padding: 14px 6px; }
 .stats3 > div { padding: 14px 12px; text-align: center; }
 .stats3 > div + div { border-left: 1px solid var(--line); }
 .stats3 .v { font-size: 22px; font-weight: 800; }
@@ -351,6 +353,25 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .adorn.suf span { left: auto; right: 14px; }
 .adorn.suf input { padding-left: 14px; padding-right: 34px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* Mesas vendidas: una fila por mesa, cada una con su valor */
+.mesas { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px 12px 12px; }
+.mesas-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 2px 10px; }
+.mesas-h label { margin: 0; color: var(--text); font-size: var(--fs-md); }
+.mesas-h span { color: var(--muted); font-size: var(--fs-sm); font-weight: 700; }
+.mesa { display: grid; grid-template-columns: 62px minmax(0,1fr) 44px; gap: 8px; align-items: center; margin-bottom: 8px; animation: mesaIn .22s cubic-bezier(.2,.8,.2,1); }
+.mesa .n { font-size: var(--fs-sm); font-weight: 800; color: var(--muted); padding-left: 2px; }
+.mesas .f-in input, .mesas .adorn input { background: var(--surface); }
+.mesa-x { width: 44px; height: 44px; border-radius: var(--r-md); display: grid; place-items: center; color: var(--muted); transition: background .15s ease, color .15s ease, transform .12s ease; }
+.mesa-x svg { width: 18px; height: 18px; }
+.mesa-x:active { transform: scale(.94); background: var(--danger-soft); color: var(--danger); }
+.btn-add { width: 100%; min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 1.5px dashed var(--line-strong); border-radius: var(--r-md); color: var(--accent-text); font-size: 14px; font-weight: 800; transition: background .15s ease, transform .12s ease; }
+.btn-add svg { width: 17px; height: 17px; }
+.btn-add:active { transform: scale(.98); background: var(--accent-soft); }
+.mesa-pct { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.mesa-pct label { margin: 0; }
+.mesa-pct .adorn { width: 104px; flex: none; }
+@keyframes mesaIn { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .mesa { animation: none; } .btn-add, .mesa-x { transition: none; } }
 .preview { position: relative; border: 1.5px solid var(--accent); background: var(--accent-soft); border-radius: var(--r-lg); padding: 14px 16px; margin: 4px 0 16px; color: var(--muted); font-size: var(--fs-sm); }
 .preview .lbl { font-size: var(--fs-xs); font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--accent-text); }
 .preview b { display: block; color: var(--text); font-size: 32px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; margin: 4px 0 8px; }
@@ -417,6 +438,7 @@ function iso(cls){
   return `<svg class="iso ${cls||''}" viewBox="0 0 120 120" aria-hidden="true"><g transform="translate(-8.5 2.5)"><path class="e2" transform="translate(24 0)" d="${E}"/><path class="k" transform="translate(12 0)" d="${SE}"/><path class="e1" transform="translate(12 0)" d="${E}"/><path class="k" d="${S}"/><path class="m" d="${R}"/></g></svg>`;
 }
 
+const DEF = {freeValue:1000, pct:8, mesaPct:10};
 let db = load();
 let tab = 'mis';
 let filtro = 'todos';
@@ -426,9 +448,9 @@ let mesSel = ymOf(hoy());
 function load(){
   try{
     const d = JSON.parse(localStorage.getItem(KEY));
-    if(d && Array.isArray(d.events)) return Object.assign({settings:{freeValue:1000,pct:8}}, d);
+    if(d && Array.isArray(d.events)){ d.settings = Object.assign({}, DEF, d.settings); return d; }
   }catch(e){}
-  return {events:[], settings:{freeValue:1000, pct:8}};
+  return {events:[], settings:Object.assign({}, DEF)};
 }
 function save(){
   try{ localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -442,11 +464,17 @@ function $m(n){ return '$ '+fmt.format(Math.round(n||0)); }
 function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function num(v){ const n=parseFloat(String(v).replace(/\./g,'').replace(',','.')); return isFinite(n)?n:0; }
 
+// Mesas: cada una con su valor total; te llevás un % (mesaPct) de cada mesa.
+function mesaPctOf(e){ return e.mesaPct ?? db.settings.mesaPct ?? DEF.mesaPct; }
 function calc(e){
   const comision = (e.facturado||0)*(e.pct||0)/100;
   const frees = (e.frees||0)*(e.freeValue||0);
-  return {comision, frees, total: comision+frees};
+  const ms = Array.isArray(e.mesas) ? e.mesas : [];
+  const mesasTot = ms.reduce((s,m)=>s+(m.valor||0),0);
+  const mesas = mesasTot*mesaPctOf(e)/100;
+  return {comision, frees, mesas, mesasN: ms.filter(m=>m.valor>0).length, mesasTot, total: comision+frees+mesas};
 }
+function nMesas(n){ return `${fmt.format(n)} ${n===1?'mesa':'mesas'}`; }
 function fechaCorta(s){ const [y,m,d]=s.split('-'); return `${d}/${m}`; }
 function diaSemana(s){ const [y,m,d]=s.split('-').map(Number); return DIAS[new Date(y,m-1,d).getDay()]; }
 
@@ -461,7 +489,7 @@ function card(e){
       <div class="ev-info">
         <div class="ev-venue">${esc(e.venue)||'Sin lugar'}</div>
         <div class="ev-name">${esc(e.name)||'Sin nombre'}</div>
-        <div class="ev-meta">${fmt.format(e.tickets||0)} entradas · ${$m(e.facturado)} facturado</div>
+        <div class="ev-meta">${fmt.format(e.tickets||0)} entradas · ${$m(e.facturado)} facturado${c.mesasN?` · ${nMesas(c.mesasN)}`:''}</div>
       </div>
     </button>
     <div class="ev-cut"></div>
@@ -479,7 +507,7 @@ function card(e){
       ${e.paid
         ? `<button class="btn-undo" data-unpay="${e.id}">${I.undo}Deshacer</button>`
         : `<button class="btn-pay" data-pay="${e.id}">${I.check}Marcar pagado</button>`}
-      <div class="brk">${$m(c.comision)} comisión + ${fmt.format(e.frees||0)} free · ${$m(c.frees)}</div>
+      <div class="brk">${$m(c.comision)} comisión + ${fmt.format(e.frees||0)} free · ${$m(c.frees)}${c.mesasN?` + ${nMesas(c.mesasN)} · ${$m(c.mesas)}`:''}</div>
     </div>
   </article>`;
 }
@@ -539,7 +567,10 @@ function statsMes(ym){
     frees: ev.reduce((s,e)=>s+(e.frees||0),0),
     facturado: ev.reduce((s,e)=>s+(e.facturado||0),0),
     comision: ev.reduce((s,e)=>s+calc(e).comision,0),
-    freesM: ev.reduce((s,e)=>s+calc(e).frees,0)};
+    freesM: ev.reduce((s,e)=>s+calc(e).frees,0),
+    mesas: ev.reduce((s,e)=>s+calc(e).mesasN,0),
+    mesasTot: ev.reduce((s,e)=>s+calc(e).mesasTot,0),
+    mesasM: ev.reduce((s,e)=>s+calc(e).mesas,0)};
 }
 function milCorto(n){ return n>=1e6 ? '$ '+(n/1e6).toFixed(1).replace('.',',')+' M' : '$ '+fmt.format(Math.round(n/1000))+' mil'; }
 function vRend(){
@@ -573,10 +604,11 @@ function vRend(){
       <div class="tile"><div class="k">Me pagaron en el mes</div><div class="v g">${$m(s.cobrado)}</div><div class="k" style="font-size:12px;margin-top:4px">Incluye pagos de fechas anteriores</div></div>
       <div class="tile"><div class="k">Me deben en total</div><div class="v a">${$m(deudaTotal)}</div><div class="k" style="font-size:12px;margin-top:4px">Sumando todos los meses</div></div>
     </div>
-    <div class="stats3">
+    <div class="stats3 c4">
       <div><div class="v">${s.ev.length}</div><div class="k">Fechas</div></div>
       <div><div class="v">${fmt.format(s.entradas)}</div><div class="k">Entradas</div></div>
       <div><div class="v">${fmt.format(s.frees)}</div><div class="k">Free</div></div>
+      <div><div class="v">${fmt.format(s.mesas)}</div><div class="k">Mesas</div></div>
     </div>
     <div class="card"><h3>Últimos 6 meses</h3>
       <div class="hint">“Gané” cuenta por fecha del evento; “Me pagaron”, por fecha de pago.</div>
@@ -590,6 +622,8 @@ function vRend(){
       <div class="list-row"><span>Total facturado (entradas)</span><b>${$m(s.facturado)}</b></div>
       <div class="list-row"><span>Por comisión</span><b>${$m(s.comision)}</b></div>
       <div class="list-row"><span>Por free</span><b>${$m(s.freesM)}</b></div>
+      <div class="list-row"><span>Total vendido en mesas</span><b>${$m(s.mesasTot)}</b></div>
+      <div class="list-row"><span>Por mesas</span><b>${$m(s.mesasM)}</b></div>
     </div>
     ${top.length?`<div class="card"><h3>Por lugar</h3>${top.map(([k,v])=>`<div class="list-row"><span>${esc(k)}</span><b>${$m(v)}</b></div>`).join('')}</div>`:''}`;
 }
@@ -602,7 +636,9 @@ function vAjustes(){
         <span class="inp-fix"><input type="number" inputmode="decimal" id="sPct" value="${db.settings.pct}"><span>%</span></span></div>
       <div class="set-row"><div><label for="sFree">Valor por free</label><div class="s">Se suma por cada free que des</div></div>
         <span class="inp-fix"><span>$</span><input type="number" inputmode="numeric" id="sFree" value="${db.settings.freeValue}"></span></div>
-      <div class="formula">A cobrar = <b>${fmt.format(db.settings.pct)}%</b> del facturado + <b>${$m(db.settings.freeValue)}</b> por free. Se aplica a las fechas nuevas; las que ya cargaste no cambian.</div>
+      <div class="set-row"><div><label for="sMesa">Comisión por mesa</label><div class="s">% del valor de cada mesa que vendas</div></div>
+        <span class="inp-fix"><input type="number" inputmode="decimal" id="sMesa" value="${db.settings.mesaPct}"><span>%</span></span></div>
+      <div class="formula">A cobrar = <b>${fmt.format(db.settings.pct)}%</b> del facturado + <b>${$m(db.settings.freeValue)}</b> por free + <b>${fmt.format(db.settings.mesaPct)}%</b> de cada mesa. Se aplica a las fechas nuevas; las que ya cargaste no cambian.</div>
     </div>
     <div class="set-title">Tus datos</div>
     <div class="set">
@@ -632,7 +668,8 @@ function moneyIn(id, name, val){ return `<input id="${id}" name="${name}" inputm
 function openForm(id){
   const e = id ? db.events.find(x=>x.id===id) : {
     date: hoy(), venue: lastVenue(), name:'', tickets:0, facturado:0, frees:0,
-    freeValue: db.settings.freeValue, pct: db.settings.pct, paid:false, paidAt:null, notes:''};
+    freeValue: db.settings.freeValue, pct: db.settings.pct, mesas:[], mesaPct: db.settings.mesaPct, paid:false, paidAt:null, notes:''};
+  const mesas0 = Array.isArray(e.mesas) ? e.mesas : [];
   const sh = document.getElementById('sheet');
   sh.innerHTML = `<div class="grab" aria-hidden="true"></div><h2>${id?'Editar fecha':'Nueva fecha'}</h2>
     <form id="evForm">
@@ -651,6 +688,12 @@ function openForm(id){
         <div class="f"><label for="fFreeV">Valor por free</label><span class="adorn"><span>$</span>${moneyIn('fFreeV','freeValue',e.freeValue)}</span></div>
       </div>
       <div class="f"><label for="fPct">Comisión</label><span class="adorn suf"><span>%</span><input id="fPct" inputmode="decimal" name="pct" class="money" value="${e.pct}" autocomplete="off"></span></div>
+      <div class="f mesas">
+        <div class="mesas-h"><label>Mesas vendidas</label><span id="mesasCount"></span></div>
+        <div id="mesaList">${mesas0.map(m=>mesaRow(m.valor)).join('')}</div>
+        <button type="button" class="btn-add" id="addMesa">${I.plus}Agregar mesa</button>
+        <div class="mesa-pct" id="mesaPctWrap"><label for="fMesaPct">Te llevás de cada mesa</label><span class="adorn suf"><span>%</span><input id="fMesaPct" inputmode="decimal" name="mesaPct" class="money" value="${fmt.format(mesaPctOf(e))}" autocomplete="off"></span></div>
+      </div>
       <div class="preview" id="prev" aria-live="polite"></div>
       <label class="check"><input type="checkbox" name="paid" ${e.paid?'checked':''}> Ya me la pagaron</label>
       <div class="f" id="paidAtWrap" style="${e.paid?'':'display:none'}"><label for="fPaidAt">Fecha de pago</label><input id="fPaidAt" type="date" name="paidAt" value="${e.paidAt||hoy()}"></div>
@@ -664,24 +707,36 @@ function openForm(id){
   const f = document.getElementById('evForm');
   const read = ()=>({date:f.date.value, venue:f.venue.value.trim(), name:f.name.value.trim(),
     tickets:num(f.tickets.value), facturado:num(f.facturado.value), frees:num(f.frees.value),
-    freeValue:num(f.freeValue.value), pct:num(f.pct.value), paid:f.paid.checked,
+    freeValue:num(f.freeValue.value), pct:num(f.pct.value),
+    mesas:[...f.querySelectorAll('[name=mesa]')].map(i=>({valor:num(i.value)})), mesaPct:num(f.mesaPct.value),
+    paid:f.paid.checked,
     paidAt:f.paid.checked?(f.paidAt.value||hoy()):null, notes:f.notes.value.trim()});
   const upd = ()=>{ const r=read(), c=calc(r); document.getElementById('prev').innerHTML=`<div class="lbl">A cobrar · se calcula mientras escribís</div><b>${$m(c.total)}</b>
     <div class="ln"><span>${fmt.format(r.pct||0)}% de ${$m(r.facturado)}</span><strong>${$m(c.comision)}</strong></div>
-    <div class="ln"><span>${fmt.format(r.frees||0)} free × ${$m(r.freeValue)}</span><strong>${$m(c.frees)}</strong></div>`; };
+    <div class="ln"><span>${fmt.format(r.frees||0)} free × ${$m(r.freeValue)}</span><strong>${$m(c.frees)}</strong></div>
+    ${c.mesasN?`<div class="ln"><span>${nMesas(c.mesasN)} · ${fmt.format(r.mesaPct||0)}% de ${$m(c.mesasTot)}</span><strong>${$m(c.mesas)}</strong></div>`:''}`; };
   // Montos con punto de miles mientras escribís (num() ya entiende los puntos)
-  f.querySelectorAll('[data-money]').forEach(inp=>inp.addEventListener('input',()=>{
-    const pos = inp.selectionStart, before = inp.value.slice(0,pos).replace(/\D/g,'').length;
-    const digits = inp.value.replace(/\D/g,'').replace(/^0+(?=\d)/,'');
-    inp.value = digits ? fmt.format(+digits) : '';
-    let i=0, seen=0; while(i<inp.value.length && seen<before){ if(/\d/.test(inp.value[i])) seen++; i++; }
-    inp.setSelectionRange(i,i);
-  }));
-  f.oninput = upd; upd();
+  f.querySelectorAll('[data-money]').forEach(bindMoney);
+  // Mesas: agregar / quitar filas y renumerar
+  const list = document.getElementById('mesaList');
+  const syncMesas = ()=>{
+    const rows = [...list.querySelectorAll('.mesa')];
+    rows.forEach((r,i)=>{ r.querySelector('.n').textContent=`Mesa ${i+1}`; r.querySelector('input').setAttribute('aria-label',`Valor total de la mesa ${i+1}`); r.querySelector('.mesa-x').setAttribute('aria-label',`Quitar mesa ${i+1}`); });
+    document.getElementById('mesaPctWrap').style.display = rows.length?'':'none';
+    document.getElementById('mesasCount').textContent = rows.length?nMesas(rows.length):'';
+    upd();
+  };
+  document.getElementById('addMesa').onclick = ()=>{
+    list.insertAdjacentHTML('beforeend', mesaRow(0));
+    const inp = list.lastElementChild.querySelector('input'); bindMoney(inp); syncMesas(); inp.focus();
+  };
+  list.addEventListener('click', ev=>{ const x=ev.target.closest('.mesa-x'); if(x){ x.closest('.mesa').remove(); syncMesas(); } });
+  f.oninput = upd; syncMesas();
   f.paid.onchange = ()=>{ document.getElementById('paidAtWrap').style.display=f.paid.checked?'':'none'; };
   f.onsubmit = ev=>{
     ev.preventDefault();
     const data = read();
+    data.mesas = data.mesas.filter(m=>m.valor>0);   // filas vacías no se guardan
     if(id) Object.assign(e, data); else db.events.push({id:uid(), ...data});
     save(); closeSheet(); render(); toast(id?'Fecha actualizada':'Fecha agregada');
   };
@@ -694,6 +749,15 @@ function openForm(id){
   };
   document.getElementById('sheetBg').classList.add('open');
 }
+function mesaRow(v){ return `<div class="mesa"><span class="n">Mesa</span><span class="adorn"><span>$</span><input name="mesa" inputmode="numeric" autocomplete="off" class="money" data-money="1" value="${v?fmt.format(v):''}" placeholder="Valor total"></span><button type="button" class="mesa-x">${I.x}</button></div>`; }
+// Montos con punto de miles mientras escribís (num() ya entiende los puntos)
+function bindMoney(inp){ inp.addEventListener('input',()=>{
+    const pos = inp.selectionStart, before = inp.value.slice(0,pos).replace(/\D/g,'').length;
+    const digits = inp.value.replace(/\D/g,'').replace(/^0+(?=\d)/,'');
+    inp.value = digits ? fmt.format(+digits) : '';
+    let i=0, seen=0; while(i<inp.value.length && seen<before){ if(/\d/.test(inp.value[i])) seen++; i++; }
+    inp.setSelectionRange(i,i);
+  }); }
 function lastVenue(){ const l=db.events.slice().sort(byDateDesc)[0]; return l?l.venue:''; }
 function closeSheet(){ document.getElementById('sheetBg').classList.remove('open'); }
 
@@ -749,6 +813,8 @@ function bindAjustes(){
   const sF=document.getElementById('sFree'), sP=document.getElementById('sPct');
   sF.onchange=()=>{ db.settings.freeValue=num(sF.value); save(); render(); toast('Guardado'); };
   sP.onchange=()=>{ db.settings.pct=num(sP.value); save(); render(); toast('Guardado'); };
+  const sM=document.getElementById('sMesa');
+  sM.onchange=()=>{ db.settings.mesaPct=num(sM.value); save(); render(); toast('Guardado'); };
   document.getElementById('exp').onclick=()=>{
     const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});
     const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`erre-backup-${hoy()}.json`;
@@ -765,7 +831,7 @@ document.getElementById('importFile').onchange = async ev=>{
     const d=JSON.parse(await file.text());
     if(!Array.isArray(d.events)) throw 0;
     if(!confirm(`Restaurar ${d.events.length} fechas? Se reemplazan los datos actuales.`)) return;
-    db={settings:Object.assign({freeValue:1000,pct:8},d.settings), events:d.events}; save(); render(); toast('Backup restaurado');
+    db={settings:Object.assign({}, DEF, d.settings), events:d.events}; save(); render(); toast('Backup restaurado');
   }catch(e){ alert('El archivo no es un backup válido.'); }
   ev.target.value='';
 };
